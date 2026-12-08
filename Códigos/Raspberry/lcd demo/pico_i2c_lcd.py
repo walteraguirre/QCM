@@ -1,122 +1,48 @@
-import time
-from lcd_api import LcdApi
+"""LCD HD44780 de 16×2 con adaptador I²C PCF8574."""
 
-MASK_RS = 0x01
-MASK_RW = 0x02
-MASK_E  = 0x04
+from time import sleep_ms
 
-SHIFT_BACKLIGHT = 3
-SHIFT_DATA = 4
+REGISTER_SELECT = 0x01
+ENABLE = 0x04
+BACKLIGHT = 0x08
+COLUMNS = 16
+ROW_ADDRESSES = (0x00, 0x40)
 
 
-class I2cLcd(LcdApi):
-
-    def __init__(self, i2c, i2c_addr, num_lines, num_columns):
-
+class I2cLcd:
+    def __init__(self, i2c, address):
         self.i2c = i2c
-        self.i2c_addr = i2c_addr
+        self.address = address
+        self.rows = [None, None]
+        self.i2c.writeto(address, bytes([BACKLIGHT]))
 
-        self.i2c.writeto(self.i2c_addr, bytes([0]))
+        sleep_ms(50)
+        for nibble, delay_ms in ((0x30, 5), (0x30, 1), (0x30, 1), (0x20, 1)):
+            self._write_nibble(nibble)
+            sleep_ms(delay_ms)
+        self._write_byte(0x28)  # 4 bits, 2 filas, fuente de 5×8.
+        self._write_byte(0x08)  # Display apagado durante el inicio.
+        self._write_byte(0x01)  # Borrar DDRAM.
+        sleep_ms(5)
+        self._write_byte(0x06)  # Avanzar cursor después de cada carácter.
+        self._write_byte(0x0C)  # Display encendido, cursor oculto.
 
-        time.sleep_ms(20)
+    def _write_nibble(self, value):
+        value |= BACKLIGHT
+        # Establecer datos con E bajo, pulsar E y volver a bajarlo.
+        self.i2c.writeto(self.address, bytes([value, value | ENABLE, value]))
 
-        self.hal_write_init_nibble(0x30)
-        time.sleep_ms(5)
+    def _write_byte(self, value, mode=0):
+        self._write_nibble((value & 0xF0) | mode)
+        self._write_nibble(((value & 0x0F) << 4) | mode)
 
-        self.hal_write_init_nibble(0x30)
-        time.sleep_ms(1)
-
-        self.hal_write_init_nibble(0x30)
-        time.sleep_ms(1)
-
-        self.hal_write_init_nibble(0x20)
-        time.sleep_ms(1)
-
-        LcdApi.__init__(self, num_lines, num_columns)
-
-        self.hal_write_command(
-            self.LCD_FUNCTION | self.LCD_FUNCTION_2LINES
-        )
-
-    def hal_write_init_nibble(self, nibble):
-        byte = (
-            (nibble >> 4) << SHIFT_DATA
-            | (1 << SHIFT_BACKLIGHT)
-        )
-
-        self.i2c.writeto(
-            self.i2c_addr,
-            bytes([byte | MASK_E])
-        )
-
-        self.i2c.writeto(
-            self.i2c_addr,
-            bytes([byte])
-        )
-
-    def hal_write_command(self, cmd):
-        byte = (
-            ((cmd >> 4) & 0x0F) << SHIFT_DATA
-            | (1 << SHIFT_BACKLIGHT)
-        )
-
-        self.i2c.writeto(
-            self.i2c_addr,
-            bytes([byte | MASK_E])
-        )
-
-        self.i2c.writeto(
-            self.i2c_addr,
-            bytes([byte])
-        )
-
-        byte = (
-            (cmd & 0x0F) << SHIFT_DATA
-            | (1 << SHIFT_BACKLIGHT)
-        )
-
-        self.i2c.writeto(
-            self.i2c_addr,
-            bytes([byte | MASK_E])
-        )
-
-        self.i2c.writeto(
-            self.i2c_addr,
-            bytes([byte])
-        )
-
-        if cmd <= 3:
-            time.sleep_ms(5)
-
-    def hal_write_data(self, data):
-        byte = (
-            MASK_RS
-            | ((data >> 4) & 0x0F) << SHIFT_DATA
-            | (1 << SHIFT_BACKLIGHT)
-        )
-
-        self.i2c.writeto(
-            self.i2c_addr,
-            bytes([byte | MASK_E])
-        )
-
-        self.i2c.writeto(
-            self.i2c_addr,
-            bytes([byte])
-        )
-
-        byte = (
-            MASK_RS
-            | (data & 0x0F) << SHIFT_DATA
-            | (1 << SHIFT_BACKLIGHT)
-        )
-
-        self.i2c.writeto(
-            self.i2c_addr,
-            bytes([byte | MASK_E])
-        )
-
-        self.i2c.writeto(
-            self.i2c_addr,
-            bytes([byte])
-        )
+    def show(self, top, bottom):
+        for row, text in enumerate((top, bottom)):
+            text = text[:COLUMNS]
+            text += " " * (COLUMNS - len(text))
+            if text == self.rows[row]:
+                continue
+            self._write_byte(0x80 | ROW_ADDRESSES[row])
+            for char in text:
+                self._write_byte(ord(char), REGISTER_SELECT)
+            self.rows[row] = text
