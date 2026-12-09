@@ -2,7 +2,7 @@
 
 Instrumento desarrollado como parte de una tesis de Ingeniería Electrónica en la Facultad de Ingeniería de la Universidad de Buenos Aires (FIUBA). El proyecto mide cambios en la frecuencia de resonancia de un cristal de cuarzo para estimar el espesor de una película depositada sobre él.
 
-![Render 3D frontal de la placa QCM V1 sobre fondo oscuro](docs/img/qcm-v1.png)
+![Render frontal de la QCM V1 con las pistas visibles](docs/img/qcm-v1-pistas.png)
 
 *QCM V1. Render de KiCad del diseño de la revisión más reciente. El montaje y los ensayos de esta revisión están pendientes.*
 
