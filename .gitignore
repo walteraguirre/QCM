@@ -41,6 +41,7 @@ out/
 bin/
 obj/
 Videos/
+Archivos adicionales/
 
 *.o
 *.obj
